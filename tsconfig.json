@@ -1,10 +1,18 @@
 {
-  "extends": "./tsconfig.esm.json",
+  "extends": "@paulmillr/jsbt/tsconfig.esm.json",
   "compilerOptions": {
-    "module": "commonjs",
-    "moduleResolution": "node10",
-    "outDir": ".",
-    "declaration": true,
-    "declarationMap": true
-  }
+    "baseUrl": ".",
+    "outDir": "esm",
+    "paths": {
+      "hashes-grs/crypto": [
+        "src/crypto.ts"
+      ]
+    }
+  },
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
 }

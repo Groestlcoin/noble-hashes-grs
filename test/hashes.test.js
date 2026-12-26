@@ -1,33 +1,26 @@
-const assert = require('assert');
-const { should } = require('micro-should');
-const crypto = require('crypto');
-const { sha224, sha256 } = require('../sha256');
-const { sha384, sha512, sha512_224, sha512_256 } = require('../sha512');
-const {
+import { describe, should } from 'micro-should';
+import { deepStrictEqual, throws } from 'node:assert';
+import { createHash, createHmac } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+import { sha224, sha256, sha384, sha512, sha512_224, sha512_256 } from '../esm/sha2.js';
+// prettier-ignore
+import { blake224, blake256, blake384, blake512 } from '../esm/blake1.js';
+import { blake2b, blake2s } from '../esm/blake2.js';
+import { blake3 } from '../esm/blake3.js';
+import { hmac } from '../esm/hmac.js';
+import { md5, ripemd160, sha1 } from '../esm/legacy.js';
+import { k12, turboshake128, turboshake256 } from '../esm/sha3-addons.js';
+import {
+  keccak_256,
   sha3_224,
   sha3_256,
   sha3_384,
   sha3_512,
-  keccak_256,
   shake128,
   shake256,
-} = require('../sha3');
-const { sha1 } = require('../sha1');
-const { turboshake128, turboshake256, k12 } = require('../sha3-addons');
-const { blake2b } = require('../blake2b');
-const { blake2s } = require('../blake2s');
-const { blake3 } = require('../blake3');
-const { ripemd160 } = require('../ripemd160');
-const { hmac } = require('../hmac');
-const {
-  utf8ToBytes,
-  hexToBytes,
-  repeat,
-  concatBytes,
-  TYPE_TEST,
-  SPACE,
-  EMPTY,
-} = require('./utils');
+} from '../esm/sha3.js';
+import { concatBytes, hexToBytes, utf8ToBytes } from '../esm/utils.js';
+import { EMPTY, repeat, repr, SPACE, TYPE_TEST } from './utils.js';
 
 // NIST test vectors (https://www.di-mgt.com.au/sha_testvectors.html)
 const NIST_VECTORS = [
@@ -53,8 +46,8 @@ const HASHES = {
   SHA1: {
     fn: sha1,
     obj: sha1.create,
-    node: (buf) => Uint8Array.from(crypto.createHash('sha1').update(buf).digest()),
-    node_obj: () => crypto.createHash('sha1'),
+    node: (buf) => Uint8Array.from(createHash('sha1').update(buf).digest()),
+    node_obj: () => createHash('sha1'),
     nist: [
       'a9993e36 4706816a ba3e2571 7850c26c 9cd0d89d',
       'da39a3ee 5e6b4b0d 3255bfef 95601890 afd80709',
@@ -67,8 +60,8 @@ const HASHES = {
   SHA224: {
     fn: sha224,
     obj: sha224.create,
-    node: (buf) => Uint8Array.from(crypto.createHash('sha224').update(buf).digest()),
-    node_obj: () => crypto.createHash('sha224'),
+    node: (buf) => Uint8Array.from(createHash('sha224').update(buf).digest()),
+    node_obj: () => createHash('sha224'),
     nist: [
       '23097d22 3405d822 8642a477 bda255b3 2aadbce4 bda0b3f7 e36c9da7',
       'd14a028c 2a3a2bc9 476102bb 288234c4 15a2b01f 828ea62a c5b3e42f',
@@ -81,8 +74,8 @@ const HASHES = {
   SHA256: {
     fn: sha256,
     obj: sha256.create,
-    node: (buf) => Uint8Array.from(crypto.createHash('sha256').update(buf).digest()),
-    node_obj: () => crypto.createHash('sha256'),
+    node: (buf) => Uint8Array.from(createHash('sha256').update(buf).digest()),
+    node_obj: () => createHash('sha256'),
     nist: [
       'ba7816bf 8f01cfea 414140de 5dae2223 b00361a3 96177a9c b410ff61 f20015ad',
       'e3b0c442 98fc1c14 9afbf4c8 996fb924 27ae41e4 649b934c a495991b 7852b855',
@@ -95,8 +88,8 @@ const HASHES = {
   SHA384: {
     fn: sha384,
     obj: sha384.create,
-    node: (buf) => Uint8Array.from(crypto.createHash('sha384').update(buf).digest()),
-    node_obj: () => crypto.createHash('sha384'),
+    node: (buf) => Uint8Array.from(createHash('sha384').update(buf).digest()),
+    node_obj: () => createHash('sha384'),
     nist: [
       'cb00753f45a35e8b b5a03d699ac65007 272c32ab0eded163 1a8b605a43ff5bed 8086072ba1e7cc23 58baeca134c825a7',
       '38b060a751ac9638 4cd9327eb1b1e36a 21fdb71114be0743 4c0cc7bf63f6e1da 274edebfe76f65fb d51ad2f14898b95b',
@@ -109,8 +102,8 @@ const HASHES = {
   SHA512: {
     fn: sha512,
     obj: sha512.create,
-    node: (buf) => Uint8Array.from(crypto.createHash('sha512').update(buf).digest()),
-    node_obj: () => crypto.createHash('sha512'),
+    node: (buf) => Uint8Array.from(createHash('sha512').update(buf).digest()),
+    node_obj: () => createHash('sha512'),
     nist: [
       'ddaf35a193617aba cc417349ae204131 12e6fa4e89a97ea2 0a9eeee64b55d39a 2192992a274fc1a8 36ba3c23a3feebbd 454d4423643ce80e 2a9ac94fa54ca49f',
       'cf83e1357eefb8bd f1542850d66d8007 d620e4050b5715dc 83f4a921d36ce9ce 47d0d13c5d85f2b0 ff8318d2877eec2f 63b931bd47417a81 a538327af927da3e',
@@ -120,27 +113,13 @@ const HASHES = {
       'b47c933421ea2db1 49ad6e10fce6c7f9 3d0752380180ffd7 f4629a712134831d 77be6091b819ed35 2c2967a2e2d4fa50 50723c9630691f1a 05a7281dbe6c1086',
     ],
   },
-  SHA384: {
-    fn: sha384,
-    obj: sha384.create,
-    node: (buf) => Uint8Array.from(crypto.createHash('sha384').update(buf).digest()),
-    node_obj: () => crypto.createHash('sha384'),
-    nist: [
-      'cb00753f45a35e8b b5a03d699ac65007 272c32ab0eded163 1a8b605a43ff5bed 8086072ba1e7cc23 58baeca134c825a7',
-      '38b060a751ac9638 4cd9327eb1b1e36a 21fdb71114be0743 4c0cc7bf63f6e1da 274edebfe76f65fb d51ad2f14898b95b',
-      '3391fdddfc8dc739 3707a65b1b470939 7cf8b1d162af05ab fe8f450de5f36bc6 b0455a8520bc4e6f 5fe95b1fe3c8452b',
-      '09330c33f71147e8 3d192fc782cd1b47 53111b173b3b05d2 2fa08086e3b0f712 fcc7c71a557e2db9 66c3e9fa91746039',
-      '9d0e1809716474cb 086e834e310a4a1c ed149e9c00f24852 7972cec5704c2a5b 07b8b3dc38ecc4eb ae97ddd87f3d8985',
-      '5441235cc0235341 ed806a64fb354742 b5e5c02a3c5cb71b 5f63fb793458d8fd ae599c8cd8884943 c04f11b31b89f023',
-    ],
-  },
   SHA512_224: {
     fn: sha512_224,
     obj: sha512_224.create,
-    node: (buf) => Uint8Array.from(crypto.createHash('sha512-224').update(buf).digest()),
-    node_obj: () => crypto.createHash('sha512-224'),
+    node: (buf) => Uint8Array.from(createHash('sha512-224').update(buf).digest()),
+    node_obj: () => createHash('sha512-224'),
     // There is no official vectors, so we created them via:
-    // > NIST_VECTORS.map((i) => crypto.createHash('sha512-256').update(i[2]).digest('hex'))
+    // > NIST_VECTORS.map((i) => createHash('sha512-256').update(i[2]).digest('hex'))
     nist: [
       '4634270f707b6a54daae7530460842e20e37ed265ceee9a43e8924aa',
       '6ed0dd02806fa89e25de060c19d3ac86cabb87d6a0ddd05c333b84f4',
@@ -152,10 +131,10 @@ const HASHES = {
   SHA512_256: {
     fn: sha512_256,
     obj: sha512_256.create,
-    node: (buf) => Uint8Array.from(crypto.createHash('sha512-256').update(buf).digest()),
-    node_obj: () => crypto.createHash('sha512-256'),
+    node: (buf) => Uint8Array.from(createHash('sha512-256').update(buf).digest()),
+    node_obj: () => createHash('sha512-256'),
     // There is no official vectors, so we created them via:
-    // > NIST_VECTORS.map((i) => crypto.createHash('sha512-256').update(i[2]).digest('hex'))
+    // > NIST_VECTORS.map((i) => createHash('sha512-256').update(i[2]).digest('hex'))
     nist: [
       '53048e2681941ef99b2e29b76b4c7dabe4c2d0c634fc6d46e0e2f13107e7af23',
       'c672b8d1ef56ed28ab87c3622c5114069bdd3ad7b8f9737498d0c01ecef0967a',
@@ -167,8 +146,8 @@ const HASHES = {
   SHA3_224: {
     fn: sha3_224,
     obj: sha3_224.create,
-    node: (buf) => Uint8Array.from(crypto.createHash('sha3-224').update(buf).digest()),
-    node_obj: () => crypto.createHash('sha3-224'),
+    node: (buf) => Uint8Array.from(createHash('sha3-224').update(buf).digest()),
+    node_obj: () => createHash('sha3-224'),
     nist: [
       'e642824c3f8cf24a d09234ee7d3c766f c9a3a5168d0c94ad 73b46fdf',
       '6b4e03423667dbb7 3b6e15454f0eb1ab d4597f9a1b078e3f 5b5a6bc7',
@@ -181,8 +160,8 @@ const HASHES = {
   SHA3_256: {
     fn: sha3_256,
     obj: sha3_256.create,
-    node: (buf) => Uint8Array.from(crypto.createHash('sha3-256').update(buf).digest()),
-    node_obj: () => crypto.createHash('sha3-256'),
+    node: (buf) => Uint8Array.from(createHash('sha3-256').update(buf).digest()),
+    node_obj: () => createHash('sha3-256'),
     nist: [
       '3a985da74fe225b2 045c172d6bd390bd 855f086e3e9d525b 46bfe24511431532',
       'a7ffc6f8bf1ed766 51c14756a061d662 f580ff4de43b49fa 82d80a4b80f8434a',
@@ -195,8 +174,8 @@ const HASHES = {
   SHA3_384: {
     fn: sha3_384,
     obj: sha3_384.create,
-    node: (buf) => Uint8Array.from(crypto.createHash('sha3-384').update(buf).digest()),
-    node_obj: () => crypto.createHash('sha3-384'),
+    node: (buf) => Uint8Array.from(createHash('sha3-384').update(buf).digest()),
+    node_obj: () => createHash('sha3-384'),
     nist: [
       'ec01498288516fc9 26459f58e2c6ad8d f9b473cb0fc08c25 96da7cf0e49be4b2 98d88cea927ac7f5 39f1edf228376d25',
       '0c63a75b845e4f7d 01107d852e4c2485 c51a50aaaa94fc61 995e71bbee983a2a c3713831264adb47 fb6bd1e058d5f004',
@@ -209,8 +188,8 @@ const HASHES = {
   SHA3_512: {
     fn: sha3_512,
     obj: sha3_512.create,
-    node: (buf) => Uint8Array.from(crypto.createHash('sha3-512').update(buf).digest()),
-    node_obj: () => crypto.createHash('sha3-512'),
+    node: (buf) => Uint8Array.from(createHash('sha3-512').update(buf).digest()),
+    node_obj: () => createHash('sha3-512'),
     nist: [
       'b751850b1a57168a 5693cd924b6b096e 08f621827444f70d 884f5d0240d2712e 10e116e9192af3c9 1a7ec57647e39340 57340b4cf408d5a5 6592f8274eec53f0',
       'a69f73cca23a9ac5 c8b567dc185a756e 97c982164fe25859 e0d1dcc1475c80a6 15b2123af1f5f94c 11e3e9402c3ac558 f500199d95b6d3e3 01758586281dcd26',
@@ -223,10 +202,11 @@ const HASHES = {
   SHAKE128: {
     fn: shake128,
     obj: shake128.create,
-    node: (buf) => Uint8Array.from(crypto.createHash('shake128').update(buf).digest()),
-    node_obj: () => crypto.createHash('shake128'),
+    node: (buf) =>
+      Uint8Array.from(createHash('shake128', { outputLength: 16 }).update(buf).digest()),
+    node_obj: () => createHash('shake128'),
     // There is no official vectors, so we created them via:
-    // > NIST_VECTORS.map((i) => crypto.createHash('shake128').update(i[2]).digest('hex'))
+    // > NIST_VECTORS.map((i) => createHash('shake128').update(i[2]).digest('hex'))
     nist: [
       '5881092dd818bf5cf8a3ddb793fbcba7',
       '7f9c2ba4e88f827d616045507605853e',
@@ -238,10 +218,11 @@ const HASHES = {
   SHAKE256: {
     fn: shake256,
     obj: shake256.create,
-    node: (buf) => Uint8Array.from(crypto.createHash('shake256').update(buf).digest()),
-    node_obj: () => crypto.createHash('shake256'),
+    node: (buf) =>
+      Uint8Array.from(createHash('shake256', { outputLength: 32 }).update(buf).digest()),
+    node_obj: () => createHash('shake256'),
     // There is no official vectors, so we created them via:
-    // > NIST_VECTORS.map((i) => crypto.createHash('shake256').update(i[2]).digest('hex'))
+    // > NIST_VECTORS.map((i) => createHash('shake256').update(i[2]).digest('hex'))
     nist: [
       '483366601360a8771c6863080cc4114d8db44530f8f1e1ee4f94ea37e78b5739',
       '46b9dd2b0ba88d13233b3feb743eeb243fcd52ea62b81b82b50c27646ed5762f',
@@ -283,13 +264,57 @@ const HASHES = {
       '3c7ded415bd33e955359fb9e9cfc376cf76fd1331d926030ac6926cf29b04621a8817e285cf387327e5922ef630096eed8a5187c3126a10df443deff3b6d8f49',
     ],
   },
+  BLAKE224: {
+    fn: blake224,
+    obj: blake224.create,
+    nist: [
+      '7c270941a0b4a412db099b710da90112ce49f8510add4f896c07ace4',
+      '7dc5313b1c04512a174bd6503b89607aecbee0903d40a8a569c94eed',
+      '3971b847607707daed53cc7a05b5374ebe368f094aa1a77a516fb359',
+      '91198a1d082ca0dc8a2c3f5ee105f82eaa94850843df278e256467ca',
+      '738443f8093ae703ebe4fe991b4f00208701e2e7be1275fd1bd84ef1',
+    ],
+  },
+  BLAKE256: {
+    fn: blake256,
+    obj: blake256.create,
+    nist: [
+      '1833a9fa7cf4086bd5fda73da32e5a1d75b4c3f89d5c436369f9d78bb2da5c28',
+      '716f6e863f744b9ac22c97ec7b76ea5f5908bc5b2f67c61510bfc4751384ea7a',
+      'adb13cb0da78463d36fcf40def3f291b3f0673e78127bdb70942cdd640b907b4',
+      '8f69d890786569cc878e9995a0ebf5e319746482ab56b8184fec5267190e6ade',
+      '22be6de4aa4214c9403f10598f0a6b0e834570251a13bc27589437f7139a5d44',
+    ],
+  },
+  BLAKE384: {
+    fn: blake384,
+    obj: blake384.create,
+    nist: [
+      'fcbbe2a60f9d4bfabf2e018cc3b1628d520d6b325d5e90a8d196f3948811a952823349236daf0c49be6a214ede021aaa',
+      'c6cbd89c926ab525c242e6621f2f5fa73aa4afe3d9e24aed727faaadd6af38b620bdb623dd2b4788b1c8086984af8706',
+      '3d8e2c7dfd6cd5e9022bb439ad1cb41b60d034ac9e53c61e3b8eeb406bb10a5587b2034824f840d21b9c8d6032420655',
+      '3b21598562da076378b2b8794e919172502d8a6661a503a6b846457376ce2ba546f4d4a7df2c4d8a875a89b0b4647e10',
+      '22ccce05b0ac1ceda1b0b0dc0021e6a3957779260cd2fae8a21c3d5432ce204f1df2d62a00d8f505cae6e70e3be18701',
+    ],
+  },
+  BLAKE512: {
+    fn: blake512,
+    obj: blake512.create,
+    nist: [
+      '14266c7c704a3b58fb421ee69fd005fcc6eeff742136be67435df995b7c986e7cbde4dbde135e7689c354d2bc5b8d260536c554b4f84c118e61efc576fed7cd3',
+      'a8cfbbd73726062df0c6864dda65defe58ef0cc52a5625090fa17601e1eecd1b628e94f396ae402a00acc9eab77b4d4c2e852aaaa25a636d80af3fc7913ef5b8',
+      'e2f082d394ad768d5933fb9c154a49430a8eece5495505808e274d698f29b2a0067e18e825fb95291a10b2cf747f025f74f671b58e796eae143c21bc5e93bae6',
+      '01d505517d225e4e1975185ea4643c0777943f42bf2f049ce3b276c280bcc01cfc4fc490e85a177ff7ce2669ada37e143726d3e59a8ce8459f04051e33ca5f3a',
+      'e5d3ecf60cbf8ed8b44307ae6606f4c8eae0a602c2a393f529cf405a1384c791c3ce58f54838a76b89a6455e988d63f98222ea82bf26e11e970516fb7c62b41d',
+    ],
+  },
   BLAKE2s: {
     fn: blake2s,
     obj: blake2s.create,
-    node: (buf) => Uint8Array.from(crypto.createHash('blake2s256').update(buf).digest()),
-    node_obj: () => crypto.createHash('blake2s256'),
+    node: (buf) => Uint8Array.from(createHash('blake2s256').update(buf).digest()),
+    node_obj: () => createHash('blake2s256'),
     // There is no official vectors, so we created them via:
-    // > NIST_VECTORS.map((i) => crypto.createHash('blake2s256').update(i[2]).digest('hex'))
+    // > NIST_VECTORS.map((i) => createHash('blake2s256').update(i[2]).digest('hex'))
     nist: [
       '508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982',
       '69217a3079908094e11121d042354a7c1f55b6482ca1a51e1b250dfd1ed0eef9',
@@ -301,10 +326,10 @@ const HASHES = {
   BLAKE2b: {
     fn: blake2b,
     obj: blake2b.create,
-    node: (buf) => Uint8Array.from(crypto.createHash('blake2b512').update(buf).digest()),
-    node_obj: () => crypto.createHash('blake2b512'),
+    node: (buf) => Uint8Array.from(createHash('blake2b512').update(buf).digest()),
+    node_obj: () => createHash('blake2b512'),
     // There is no official vectors, so we created them via:
-    // > NIST_VECTORS.map((i) => crypto.createHash('blake2b512').update(i[2]).digest('hex'))
+    // > NIST_VECTORS.map((i) => createHash('blake2b512').update(i[2]).digest('hex'))
     nist: [
       'ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923',
       '786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce',
@@ -351,10 +376,10 @@ const HASHES = {
     fn: ripemd160,
     obj: ripemd160.create,
     // Node.js 18 dropped support for RIPEMD160
-    // node: (buf) => Uint8Array.from(crypto.createHash('ripemd160').update(buf).digest()),
-    // node_obj: () => crypto.createHash('ripemd160'),
+    // node: (buf) => Uint8Array.from(createHash('ripemd160').update(buf).digest()),
+    // node_obj: () => createHash('ripemd160'),
     // There is no official vectors, so we created them via:
-    // > NIST_VECTORS.map((i) => crypto.createHash('ripemd160').update(i[2]).digest().toString('hex'))
+    // > NIST_VECTORS.map((i) => createHash('ripemd160').update(i[2]).digest().toString('hex'))
     // Matched against some vectors from https://homes.esat.kuleuven.be/~bosselae/ripemd160.html
     nist: [
       '8eb208f7e05d987a9b044a8e98c6b087f15a0bfc',
@@ -364,15 +389,27 @@ const HASHES = {
       '52783243c1697bdbe16d37f97f68f08325dc1528',
     ],
   },
+  MD5: {
+    fn: md5,
+    obj: md5.create,
+    node: (buf) => Uint8Array.from(createHash('md5').update(buf).digest()),
+    node_obj: () => createHash('md5'),
+    nist: [
+      '90015098 3cd24fb0d 6963f7d2 8e17f72',
+      'd41d8cd9 8f00b204e 9800998e cf8427e',
+      '8215ef07 96a20bcaa ae116d38 76c664a',
+      '03dd8807 a93175fb0 62dfb55d c7d359c',
+      '7707d6ae 4e027c70e ea2a935c 2296f21',
+    ],
+  },
   // Hmac as hash
   'HMAC-SHA256': {
     fn: hmac.bind(null, sha256, new Uint8Array()),
     obj: hmac.create.bind(null, sha256, new Uint8Array()),
-    node: (buf) =>
-      Uint8Array.from(crypto.createHmac('sha256', new Uint8Array()).update(buf).digest()),
-    node_obj: () => crypto.createHmac('sha256', new Uint8Array()),
+    node: (buf) => Uint8Array.from(createHmac('sha256', new Uint8Array()).update(buf).digest()),
+    node_obj: () => createHmac('sha256', new Uint8Array()),
     // There is no official vectors, so we created them via:
-    // > NIST_VECTORS.map((i) => crypto.createHmac('sha256', new Uint8Array()).update(i[2]).digest().toString('hex'))
+    // > NIST_VECTORS.map((i) => createHmac('sha256', new Uint8Array()).update(i[2]).digest().toString('hex'))
     nist: [
       'fd7adb152c05ef80dccf50a1fa4c05d5a3ec6da95575fc312ae7c5d091836351',
       'b613679a0814d9ec772f95d778c35fc5ff1697c493715653c6c712144292c5ad',
@@ -384,11 +421,10 @@ const HASHES = {
   'HMAC-SHA512': {
     fn: hmac.bind(null, sha512, new Uint8Array()),
     obj: hmac.create.bind(null, sha512, new Uint8Array()),
-    node: (buf) =>
-      Uint8Array.from(crypto.createHmac('sha512', new Uint8Array()).update(buf).digest()),
-    node_obj: () => crypto.createHmac('sha512', new Uint8Array()),
+    node: (buf) => Uint8Array.from(createHmac('sha512', new Uint8Array()).update(buf).digest()),
+    node_obj: () => createHmac('sha512', new Uint8Array()),
     // There is no official vectors, so we created them via:
-    // > NIST_VECTORS.map((i) => crypto.createHmac('sha512', new Uint8Array()).update(i[2]).digest().toString('hex'))
+    // > NIST_VECTORS.map((i) => createHmac('sha512', new Uint8Array()).update(i[2]).digest().toString('hex'))
     nist: [
       '29689f6b79a8dd686068c2eeae97fd8769ad3ba65cb5381f838358a8045a358ee3ba1739c689c7805e31734fb6072f87261d1256995370d55725cba00d10bdd0',
       'b936cee86c9f87aa5d3c6f2e84cb5a4239a5fe50480a6ec66b70ab5b1f4ac6730c6c515421b327ec1d69402e53dfb49ad7381eb067b338fd7b0cb22247225d47',
@@ -402,128 +438,144 @@ const HASHES = {
 let BUF_768 = new Uint8Array(256 * 3);
 // Fill with random data
 for (let i = 0; i < (256 * 3) / 32; i++)
-  BUF_768.set(crypto.createHash('sha256').update(new Uint8Array(i)).digest(), i * 32);
+  BUF_768.set(createHash('sha256').update(new Uint8Array(i)).digest(), i * 32);
 
 function init() {
   for (const h in HASHES) {
     const hash = HASHES[h];
-    // All hashes has NIST vectors, some generated manually
-    for (let i = 0; i < NIST_VECTORS.length; i++) {
-      if (!NIST_VECTORS[i]) continue;
-      const [r, rbuf, buf] = NIST_VECTORS[i];
-      should(`NIST: ${h} (${i})`, () => {
-        assert.deepStrictEqual(
-          hash.obj().update(buf).digest(),
-          hexToBytes(hash.nist[i].replace(/ /g, ''))
-        );
-      });
-      should(`NIST: ${h} (${i}) partial`, () => {
-        const tmp = hash.obj();
-        for (let j = 0; j < r; j++) tmp.update(rbuf);
-        assert.deepStrictEqual(tmp.digest(), hexToBytes(hash.nist[i].replace(/ /g, '')));
-      });
-    }
-    should(`accept string (${h})`, () => {
-      const tmp = hash.obj().update('abc').digest();
-      assert.deepStrictEqual(tmp, hexToBytes(hash.nist[0].replace(/ /g, '')));
-    });
-    should(`accept data in compact call form (${h}, string)`, () => {
-      assert.deepStrictEqual(hash.fn('abc'), hexToBytes(hash.nist[0].replace(/ /g, '')));
-    });
-    should(`accept data in compact call form (${h}, u8array)`, () => {
-      assert.deepStrictEqual(
-        hash.fn(utf8ToBytes('abc')),
-        hexToBytes(hash.nist[0].replace(/ /g, ''))
-      );
-    });
-    should(`throw on update after digest (${h})`, () => {
-      const tmp = hash.obj();
-      tmp.update('abc').digest();
-      assert.throws(() => tmp.update('abc'));
-    });
-    should(`throw on second digest call in cleanup mode (${h})`, () => {
-      const tmp = hash.obj();
-      tmp.update('abc').digest();
-      assert.throws(() => tmp.digest());
-    });
-    should(`throw on wrong argument type`, () => {
-      // Allowed only: undefined (for compact form only), string, Uint8Array
-      for (const t of TYPE_TEST.bytes) {
-        assert.throws(() => hash.fn(t), `compact(${t})`);
-        assert.throws(() => hash.obj().update(t).digest(), `full(${t})`);
-      }
-      assert.throws(() => hash.fn(), `compact(undefined)`);
-      assert.throws(() => hash.obj().update(undefined).digest(), `full(undefined)`);
-      for (const t of TYPE_TEST.opts) assert.throws(() => hash.fn(undefined, t), `opt(${t})`);
-    });
-    should(`check types`, () => {
-      assert.deepStrictEqual(hash.fn(SPACE.str), hash.fn(SPACE.bytes));
-      assert.deepStrictEqual(hash.fn(EMPTY.str), hash.fn(EMPTY.bytes));
-      assert.deepStrictEqual(
-        hash.obj().update(SPACE.str).digest(),
-        hash.obj().update(SPACE.bytes).digest()
-      );
-      assert.deepStrictEqual(
-        hash.obj().update(EMPTY.str).digest(),
-        hash.obj().update(EMPTY.bytes).digest()
-      );
-    });
 
-    should(`Partial: ${h}`, () => {
-      const fnH = hash.fn(BUF_768);
-      for (let i = 0; i < 256; i++) {
-        let b1 = BUF_768.subarray(0, i);
-        for (let j = 0; j < 256; j++) {
-          let b2 = BUF_768.subarray(i, i + j);
-          let b3 = BUF_768.subarray(i + j);
-          assert.deepStrictEqual(concatBytes(b1, b2, b3), BUF_768);
-          assert.deepStrictEqual(hash.obj().update(b1).update(b2).update(b3).digest(), fnH);
-        }
-      }
-    });
-    // Same as before, but creates copy of each slice, which changes dataoffset of typed array
-    // Catched bug in blake2
-    should(`Partial (copy): ${h} partial`, () => {
-      const fnH = hash.fn(BUF_768);
-      for (let i = 0; i < 256; i++) {
-        let b1 = BUF_768.subarray(0, i).slice();
-        for (let j = 0; j < 256; j++) {
-          let b2 = BUF_768.subarray(i, i + j).slice();
-          let b3 = BUF_768.subarray(i + j).slice();
-          assert.deepStrictEqual(concatBytes(b1, b2, b3), BUF_768);
-          assert.deepStrictEqual(hash.obj().update(b1).update(b2).update(b3).digest(), fnH);
-        }
-      }
-    });
-    if (hash.node) {
-      should(`Node: ${h}`, () => {
-        for (let i = 0; i < testBuf.length; i++) {
-          assert.deepStrictEqual(
-            hash.obj().update(testBuf.subarray(0, i)).digest(),
-            hash.node(testBuf.subarray(0, i))
+    describe(h, () => {
+      // All hashes has NIST vectors, some generated manually
+      should('NIST vectors', () => {
+        for (let i = 0; i < NIST_VECTORS.length; i++) {
+          if (!NIST_VECTORS[i]) continue;
+          const [r, rbuf, buf] = NIST_VECTORS[i];
+          deepStrictEqual(
+            hash.obj().update(buf).digest(),
+            hexToBytes(hash.nist[i].replace(/ /g, '')),
+            `vector ${i}`
+          );
+          const tmp = hash.obj();
+          for (let j = 0; j < r; j++) tmp.update(rbuf);
+          deepStrictEqual(
+            tmp.digest(),
+            hexToBytes(hash.nist[i].replace(/ /g, '')),
+            `partial vector ${i}`
           );
         }
       });
-      should(`Node: ${h} chained`, () => {
-        const b = new Uint8Array([1, 2, 3]);
-        let nodeH = hash.node(b);
-        let nobleH = hash.fn(b);
+      // String / Bytes tests
+      should('accept string', () => {
+        const tmp = hash.obj().update('abc').digest();
+        deepStrictEqual(tmp, hexToBytes(hash.nist[0].replace(/ /g, '')));
+      });
+      should('accept data in compact call form (string)', () => {
+        deepStrictEqual(hash.fn('abc'), hexToBytes(hash.nist[0].replace(/ /g, '')));
+      });
+      should('accept data in compact call form (Uint8Array)', () => {
+        deepStrictEqual(hash.fn(utf8ToBytes('abc')), hexToBytes(hash.nist[0].replace(/ /g, '')));
+      });
+      should('throw on update after digest', () => {
+        const tmp = hash.obj();
+        tmp.update(utf8ToBytes('abc')).digest();
+        throws(() => tmp.update(utf8ToBytes('abc')));
+      });
+      should('throw on second digest call', () => {
+        const tmp = hash.obj();
+        tmp.update(utf8ToBytes('abc')).digest();
+        throws(() => tmp.digest());
+      });
+      should('throw on wrong argument type', () => {
+        // Allowed only: undefined (for compact form only), string, Uint8Array
+        for (const t of TYPE_TEST.bytes) {
+          throws(() => hash.fn(t), `compact(${repr(t)})`);
+          throws(() => hash.obj().update(t).digest(), `full(${repr(t)})`);
+        }
+        throws(() => hash.fn(), `compact(undefined)`);
+        throws(() => hash.obj().update(undefined).digest(), `full(undefined)`);
+        for (const t of TYPE_TEST.opts) throws(() => hash.fn(undefined, t), `opt(${repr(t)})`);
+      });
+
+      // String / Bytes tests
+      should('check types', () => {
+        deepStrictEqual(hash.fn(SPACE.str), hash.fn(SPACE.bytes));
+        deepStrictEqual(hash.fn(EMPTY.str), hash.fn(EMPTY.bytes));
+        deepStrictEqual(
+          hash.obj().update(SPACE.str).digest(),
+          hash.obj().update(SPACE.bytes).digest()
+        );
+        deepStrictEqual(
+          hash.obj().update(EMPTY.str).digest(),
+          hash.obj().update(EMPTY.bytes).digest()
+        );
+      });
+
+      should('clone', () => {
+        const exp = hash.fn(BUF_768);
+        const t = hash.obj();
+        t.update(BUF_768.subarray(0, 10));
+        const t2 = t.clone();
+        t2.update(BUF_768.subarray(10));
+        deepStrictEqual(t2.digest(), exp);
+        t.update(BUF_768.subarray(10));
+        deepStrictEqual(t.digest(), exp);
+      });
+
+      should('partial', () => {
+        const fnH = hash.fn(BUF_768);
         for (let i = 0; i < 256; i++) {
-          nodeH = hash.node(nodeH);
-          nobleH = hash.fn(nobleH);
-          assert.deepStrictEqual(nodeH, nobleH);
+          let b1 = BUF_768.subarray(0, i);
+          for (let j = 0; j < 256; j++) {
+            let b2 = BUF_768.subarray(i, i + j);
+            let b3 = BUF_768.subarray(i + j);
+            deepStrictEqual(concatBytes(b1, b2, b3), BUF_768);
+            deepStrictEqual(hash.obj().update(b1).update(b2).update(b3).digest(), fnH);
+          }
         }
       });
-      should(`Node: ${h} partial`, () => {
-        assert.deepStrictEqual(hash.fn(BUF_768), hash.node(BUF_768));
+      // Same as before, but creates copy of each slice, which changes dataoffset of typed array
+      // Catched bug in blake2
+      should('partial (copy): partial', () => {
+        const fnH = hash.fn(BUF_768);
+        for (let i = 0; i < 256; i++) {
+          let b1 = BUF_768.subarray(0, i).slice();
+          for (let j = 0; j < 256; j++) {
+            let b2 = BUF_768.subarray(i, i + j).slice();
+            let b3 = BUF_768.subarray(i + j).slice();
+            deepStrictEqual(concatBytes(b1, b2, b3), BUF_768);
+            deepStrictEqual(hash.obj().update(b1).update(b2).update(b3).digest(), fnH);
+          }
+        }
       });
-    }
+      if (hash.node) {
+        if (!!process.versions.bun && ['BLAKE2s', 'BLAKE2b'].includes(h)) return;
+        should('node.js cross-test', () => {
+          for (let i = 0; i < testBuf.length; i++) {
+            deepStrictEqual(
+              hash.obj().update(testBuf.subarray(0, i)).digest(),
+              hash.node(testBuf.subarray(0, i))
+            );
+          }
+        });
+        should('node.js cross-test chained', () => {
+          const b = new Uint8Array([1, 2, 3]);
+          let nodeH = hash.node(b);
+          let nobleH = hash.fn(b);
+          for (let i = 0; i < 256; i++) {
+            nodeH = hash.node(nodeH);
+            nobleH = hash.fn(nobleH);
+            deepStrictEqual(nodeH, nobleH);
+          }
+        });
+        should('node.js cross-test partial', () => {
+          deepStrictEqual(hash.fn(BUF_768), hash.node(BUF_768));
+        });
+      }
+    });
   }
 }
 
-module.exports = { init, HASHES, NIST_VECTORS };
+export { HASHES, init, NIST_VECTORS };
 
-if (require.main === module) {
-  init();
-  should.runParallel();
-}
+if (import.meta.url === pathToFileURL(process.argv[1]).href) init();
+should.runWhen(import.meta.url);

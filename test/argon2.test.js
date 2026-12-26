@@ -1,11 +1,23 @@
-const assert = require('assert');
-const crypto = require('crypto');
-const { should } = require('micro-should');
-const { argon2i, argon2d, argon2id } = require('../argon2');
-const { hexToBytes } = require('./utils');
-const { bytesToHex } = require('../utils');
+import { describe, should } from 'micro-should';
+import { deepStrictEqual, throws } from 'node:assert';
+import {
+  argon2d,
+  argon2dAsync,
+  argon2i,
+  argon2iAsync,
+  argon2id,
+  argon2idAsync,
+} from '../esm/argon2.js';
+import { bytesToHex, hexToBytes } from '../esm/utils.js';
 
-const VECTORS = [
+// Some vectors are very slow and are ran in slow-big.test.js.
+
+const asyncMap = new Map([
+  [argon2i, argon2iAsync],
+  [argon2d, argon2dAsync],
+  [argon2id, argon2idAsync],
+]);
+let VECTORS = [
   {
     fn: argon2i,
     password: 'password',
@@ -104,26 +116,6 @@ const VECTORS = [
     salt: 'somesalt',
     exp: 'f6c4db4a54e2a370627aff3db6176b94a2a209a62c8e36152711802f7b30c694',
   },
-  // {
-  //   fn: argon2i,
-  //   version: 0x10,
-  //   t: 2,
-  //   m: 1048576,
-  //   p: 1,
-  //   password: 'password',
-  //   salt: 'somesalt',
-  //   exp: '9690ec55d28d3ed32562f2e73ea62b02b018757643a2ae6e79528459de8106e9',
-  // },
-  {
-    fn: argon2i,
-    version: 0x10,
-    t: 2,
-    m: 262144,
-    p: 1,
-    password: 'password',
-    salt: 'somesalt',
-    exp: '3e689aaa3d28a77cf2bc72a51ac53166761751182f1ee292e3f677a7da4c2467',
-  },
   {
     fn: argon2i,
     version: 0x10,
@@ -196,24 +188,6 @@ const VECTORS = [
   {
     fn: argon2i,
     t: 2,
-    m: 1048576,
-    p: 1,
-    password: 'password',
-    salt: 'somesalt',
-    exp: 'd1587aca0922c3b5d6a83edab31bee3c4ebaef342ed6127a55d19b2351ad1f41',
-  },
-  {
-    fn: argon2i,
-    t: 2,
-    m: 262144,
-    p: 1,
-    password: 'password',
-    salt: 'somesalt',
-    exp: '296dbae80b807cdceaad44ae741b506f14db0959267b183b118f9b24229bc7cb',
-  },
-  {
-    fn: argon2i,
-    t: 2,
     m: 256,
     p: 1,
     password: 'password',
@@ -229,16 +203,6 @@ const VECTORS = [
     salt: 'somesalt',
     exp: '4ff5ce2769a1d7f4c8a491df09d41a9fbe90e5eb02155a13e4c01e20cd4eab61',
   },
-  // {
-  //   // TEST
-  //   fn: argon2i,
-  //   t: 1,
-  //   m: 65536,
-  //   p: 1,
-  //   password: 'password',
-  //   salt: 'somesalt',
-  //   exp: 'd168075c4d985e13ebeae560cf8b94c3b5d8a16c51916b6f4ac2da3ac11bbecf',
-  // },
   {
     fn: argon2i,
     t: 4,
@@ -340,21 +304,69 @@ const VECTORS = [
   },
 ];
 
-for (let i = 0; i < VECTORS.length; i++) {
-  const v = VECTORS[i];
-  should(`${v.fn.name}/${v.version || 0x13} (${i})`, () => {
-    const res = bytesToHex(
-      v.fn(v.password, v.salt, {
-        m: v.m,
-        p: v.p,
-        t: v.t,
-        key: v.secret,
-        personalization: v.data,
-        version: v.version,
-      })
-    );
-    assert.deepStrictEqual(res, v.exp);
+describe('Argon2', () => {
+  should('types', async () => {
+    const opt = {
+      t: 2,
+      m: 256,
+      p: 1,
+    };
+    argon2id('password', 'diffsalt', opt);
+    throws(() => argon2id('password', 'diffsalt', { ...opt, p: 0 }));
+    throws(() => argon2id('password', 'diffsalt', { ...opt, p: true }));
+    throws(() => argon2id('password', 'diffsalt', { ...opt, t: 0 }));
+    throws(() => argon2id('password', 'diffsalt', { ...opt, t: true }));
+    throws(() => argon2id('password', 'diffsalt', { ...opt, onProgress: true }));
+    throws(() => argon2id('password', 'salt', opt));
+    throws(() => argon2id('password', 'diffsalt', { ...opt, maxmem: 1 }));
+    throws(() => argon2id('password', 'diffsalt', { ...opt, maxmem: true }));
+    throws(() => argon2id('password', 'diffsalt', { ...opt, dkLen: 0 }));
+    throws(() => argon2id('password', 'diffsalt', { ...opt, m: true }));
+    throws(() => argon2id('password', 'diffsalt', { ...opt, m: 1 }));
+    throws(() => argon2id('password', true, opt));
+    throws(() => argon2id(true, 'diffsalt', opt));
+    const t = [];
+    await argon2idAsync('password', 'diffsalt', {
+      ...opt,
+      onProgress: (p) => {
+        t.push(p);
+      },
+    });
+    deepStrictEqual(t.length !== 0, true);
   });
-}
+  for (let i = 0; i < VECTORS.length; i++) {
+    const v = VECTORS[i];
+    const ver = v.version || 0x13;
+    const str = `m=${v.m}, t=${v.t}, p=${v.p}`;
+    const title = `${v.fn.name}/v${ver} ${str} (#${i})`;
+    should(title, () => {
+      const res = bytesToHex(
+        v.fn(v.password, v.salt, {
+          m: v.m,
+          p: v.p,
+          t: v.t,
+          key: v.secret,
+          personalization: v.data,
+          version: v.version,
+        })
+      );
+      deepStrictEqual(res, v.exp);
+    });
+    should(`${title}: async`, async () => {
+      const asyncFn = asyncMap.get(v.fn);
+      const res = bytesToHex(
+        await asyncFn(v.password, v.salt, {
+          m: v.m,
+          p: v.p,
+          t: v.t,
+          key: v.secret,
+          personalization: v.data,
+          version: v.version,
+        })
+      );
+      deepStrictEqual(res, v.exp);
+    });
+  }
+});
 
-if (require.main === module) should.run();
+should.runWhen(import.meta.url);

@@ -1,5 +1,4 @@
-import { exists, output } from './_assert.js';
-import { Hash, Input } from './utils.js';
+import { Hash, aexists, aoutput, toBytes, type Input } from './utils.ts';
 
 class u64 {
   hi: number;
@@ -2325,22 +2324,6 @@ function u64ArrayToUint8Array(
   return uint8Array;
 }
 
-function createUint8Array(input: Uint8Array | string): Uint8Array {
-  if (input instanceof Uint8Array) {
-    // If the input is already a Uint8Array, return it as is
-    return input;
-  } else if (typeof input === 'string') {
-    // If the input is a string, assume it's a hexadecimal string and convert it
-    const bytes = new Uint8Array(input.length / 2);
-    for (let i = 0, c = 0; c < input.length; i++, c += 2) {
-      bytes[i] = parseInt(input.substr(c, 2), 16);
-    }
-    return bytes;
-  } else {
-    throw new Error('Input must be a Uint8Array or a hexadecimal string');
-  }
-}
-
 // Groestl 512 hash but finish returns blockLen bytes
 export abstract class GROESTL<T extends GROESTL<T>> extends Hash<T> {
   // For partial updates less than block size
@@ -2350,33 +2333,34 @@ export abstract class GROESTL<T extends GROESTL<T>> extends Hash<T> {
   protected pos = 0;
   protected destroyed = false;
   public blockLen: number;
+  public outputLen: number;
+  readonly padOffset: number;
+  readonly isLE: boolean;
   protected ctx: GroestlContext;
 
-  protected constructor(
-    public outputLen: number,
-    readonly padOffset: number,
-    readonly isLE: boolean
-  ) {
+  protected constructor(outputLen: number, padOffset: number, isLE: boolean) {
     super();
     this.blockLen = 128;
     this.outputLen = outputLen;
+    this.padOffset = padOffset;
+    this.isLE = isLE;
     this.buffer = new Uint8Array(this.blockLen);
     this.ctx = new GroestlContext();
   }
   update(data: Input): this {
-    exists(this);
-    const newData = createUint8Array(data.slice());
-    this.process(newData, data.length);
+    aexists(this);
+    const newData = toBytes(data);
+    this.process(newData, newData.length);
     return this;
   }
-  digestInto(out: Uint8Array) {
-    exists(this);
-    output(out, this);
+  digestInto(out: Uint8Array): void {
+    aexists(this);
+    aoutput(out, this);
     this.finished = true;
     const finalizedHash = this.finish();
     u64ArrayToUint8Array(finalizedHash, out, this.outputLen);
   }
-  digest() {
+  digest(): Uint8Array {
     const { buffer, outputLen } = this;
     this.digestInto(buffer);
     const res = buffer.slice(0, outputLen);
@@ -2386,21 +2370,25 @@ export abstract class GROESTL<T extends GROESTL<T>> extends Hash<T> {
   _cloneInto(to?: T): T {
     to ||= new (this.constructor as any)() as T;
     to.ctx = new GroestlContext();
-    to.ctx.state = this.ctx.state.map((u64val) => new u64(u64val.lo, u64val.hi));
+    to.ctx.state = this.ctx.state.map((u64val) => u64val.clone());
     to.ctx.ptr = this.ctx.ptr;
-    to.ctx.count = this.ctx.count;
-    to.ctx.buffer = this.ctx.buffer.map((u64val) => new u64(u64val.lo, u64val.hi));
+    to.ctx.count = this.ctx.count.clone();
+    to.ctx.buffer = this.ctx.buffer.slice();
 
-    const { blockLen, buffer, length, finished, destroyed, pos } = this;
+    const { buffer, length, finished, destroyed, pos } = this;
     to.length = length;
     to.pos = pos;
     to.finished = finished;
     to.destroyed = destroyed;
-    if (length % blockLen) to.buffer.set(buffer);
+    to.buffer.set(buffer);
     return to;
   }
 
-  destroy() {
+  clone(): T {
+    return this._cloneInto();
+  }
+
+  destroy(): void {
     this.destroyed = true;
   }
 
@@ -2488,7 +2476,7 @@ export abstract class GROESTL<T extends GROESTL<T>> extends Hash<T> {
     for (u = 0; u < 16; u++) state[u].setxor64(g[u]);
   }
 
-  process(data: any, len: number) {
+  process(data: any, len: number): void {
     let buf, ptr;
     //create a local copy of states
     const V = new Array(16);

@@ -1,0 +1,5 @@
+{
+  "imports": {
+    "hashes-grs/crypto": "../src/crypto.ts"
+  }
+}

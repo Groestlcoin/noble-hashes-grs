@@ -1,5 +1,5 @@
-import { wrapConstructor } from './utils.js';
-import { GROESTL } from './_groestl512';
+import { wrapConstructor, type CHash } from './utils.ts';
+import { GROESTL } from './_groestl512.ts';
 
 export class GROESTL512 extends GROESTL<GROESTL512> {
   constructor() {
@@ -7,4 +7,4 @@ export class GROESTL512 extends GROESTL<GROESTL512> {
   }
 }
 
-export const groestl512 = /* @__PURE__ */ wrapConstructor(() => new GROESTL512());
+export const groestl512: CHash = /* @__PURE__ */ wrapConstructor(() => new GROESTL512());

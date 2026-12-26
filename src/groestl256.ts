@@ -1,5 +1,5 @@
-import { wrapConstructor } from './utils.js';
-import { GROESTL } from './_groestl512';
+import { wrapConstructor, type CHash } from './utils.ts';
+import { GROESTL } from './_groestl512.ts';
 
 // returns the first 256 bits of Groestl512
 export class GROESTL256 extends GROESTL<GROESTL256> {
@@ -8,4 +8,4 @@ export class GROESTL256 extends GROESTL<GROESTL256> {
   }
 }
 
-export const groestl256 = /* @__PURE__ */ wrapConstructor(() => new GROESTL256());
+export const groestl256: CHash = /* @__PURE__ */ wrapConstructor(() => new GROESTL256());

@@ -1,6 +1,6 @@
 {
   "name": "hashes-grs",
-  "version": "1.8.0",
+  "version": "1.8.2",
   "description": "Audited & minimal 0-dependency JS implementation of SHA, RIPEMD, BLAKE, HMAC, HKDF, PBKDF & Scrypt, with Groestl",
   "files": [
     "/*.js",

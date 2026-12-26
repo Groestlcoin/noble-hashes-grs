@@ -51,11 +51,7 @@ should('groestl clone matches fresh instance', () => {
   for (const hash of [groestl256, groestl512]) {
     const partial = hash.create().update(msg.subarray(0, 133));
     const clonedResult = partial.clone().update(msg.subarray(133)).digest();
-    const expected = hash
-      .create()
-      .update(msg.subarray(0, 133))
-      .update(msg.subarray(133))
-      .digest();
+    const expected = hash.create().update(msg.subarray(0, 133)).update(msg.subarray(133)).digest();
     deepStrictEqual(clonedResult, expected);
     deepStrictEqual(partial.update(msg.subarray(133)).digest(), expected);
   }
